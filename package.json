@@ -4,9 +4,15 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:api": "npm --prefix api run start:dev",
     "build": "next build",
+    "build:api": "npm --prefix api run build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "lint:api": "npm --prefix api run lint",
+    "test:api": "npm --prefix api test",
+    "db:generate": "npm --prefix api run db:generate",
+    "db:migrate": "npm --prefix api run db:migrate"
   },
   "dependencies": {
     "next": "16.5.2",

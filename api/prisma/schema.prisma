@@ -1,0 +1,189 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Gender {
+  WOMAN
+  MAN
+  NON_BINARY
+  SELF_DESCRIBED
+  PREFER_NOT_TO_SAY
+}
+
+enum UserRole {
+  MEMBER
+  ADMIN
+}
+
+enum RelationshipIntention {
+  SERIOUS_RELATIONSHIP
+  MARRIAGE
+  FRIENDSHIP_LEADING_TO_RELATIONSHIP
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWING
+  RESOLVED
+  DISMISSED
+}
+
+model User {
+  id              String                @id @default(uuid()) @db.Uuid
+  fullName        String
+  email           String                @unique
+  phone           String
+  dateOfBirth     DateTime              @db.Date
+  gender          Gender
+  passwordHash    String
+  role            UserRole              @default(MEMBER)
+  tokenVersion    Int                   @default(0)
+  isSuspended     Boolean               @default(false)
+  deletedAt       DateTime?
+  emailVerifiedAt DateTime?
+  emailVerificationTokenHash   String?  @unique
+  emailVerificationExpiresAt   DateTime?
+  passwordResetTokenHash       String?  @unique
+  passwordResetExpiresAt       DateTime?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  profile         Profile?
+  photos          ProfilePhoto[]
+  requests        RelationshipRequest[]
+  sentLikes       Like[]                @relation("likeSender")
+  receivedLikes   Like[]                @relation("likeReceiver")
+  firstMatches    Match[]               @relation("matchFirst")
+  secondMatches   Match[]               @relation("matchSecond")
+  messages        Message[]
+  blocksCreated   Block[]               @relation("blocker")
+  blocksReceived  Block[]               @relation("blocked")
+  reportsFiled    Report[]              @relation("reporter")
+  reportsAgainst  Report[]              @relation("reportedUser")
+}
+
+model Profile {
+  userId            String   @id @db.Uuid
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName       String?  @db.VarChar(60)
+  city              String?  @db.VarChar(100)
+  introduction      String?  @db.VarChar(1200)
+  relationshipGoals String[] @default([])
+  interests         String[] @default([])
+  education         String?  @db.VarChar(120)
+  photoUrl          String?  @db.VarChar(2048)
+  photoPublicId     String?  @db.VarChar(255)
+  showAge           Boolean  @default(true)
+  showGender        Boolean  @default(false)
+  isVisible         Boolean  @default(false)
+  updatedAt         DateTime @updatedAt
+
+  @@index([isVisible, city])
+}
+
+model ProfilePhoto {
+  id                String   @id @default(uuid()) @db.Uuid
+  userId            String   @db.Uuid
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  url               String   @db.VarChar(2048)
+  cloudinaryPublicId String  @unique @db.VarChar(255)
+  isPublic          Boolean  @default(false)
+  isMain            Boolean  @default(false)
+  createdAt         DateTime @default(now())
+
+  @@index([userId, isPublic, createdAt])
+}
+
+model RelationshipRequest {
+  id                String                @id @default(uuid()) @db.Uuid
+  userId            String                @db.Uuid
+  user              User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title             String                @db.VarChar(100)
+  description       String                @db.VarChar(1500)
+  preferredMinAge   Int
+  preferredMaxAge   Int
+  preferredLocation String?               @db.VarChar(100)
+  intention         RelationshipIntention
+  photoUrls         String[]              @default([])
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  reports           Report[]
+
+  @@index([createdAt])
+  @@index([intention, createdAt])
+}
+
+model Like {
+  id          String   @id @default(uuid()) @db.Uuid
+  senderId    String   @db.Uuid
+  recipientId String   @db.Uuid
+  sender      User     @relation("likeSender", fields: [senderId], references: [id], onDelete: Cascade)
+  recipient   User     @relation("likeReceiver", fields: [recipientId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([senderId, recipientId])
+  @@index([recipientId, createdAt])
+}
+
+model Match {
+  id           String    @id @default(uuid()) @db.Uuid
+  firstUserId  String    @db.Uuid
+  secondUserId String    @db.Uuid
+  firstUser    User      @relation("matchFirst", fields: [firstUserId], references: [id], onDelete: Cascade)
+  secondUser   User      @relation("matchSecond", fields: [secondUserId], references: [id], onDelete: Cascade)
+  createdAt    DateTime  @default(now())
+  endedAt      DateTime?
+  messages     Message[]
+
+  @@unique([firstUserId, secondUserId])
+  @@index([firstUserId, endedAt])
+  @@index([secondUserId, endedAt])
+}
+
+model Message {
+  id        String   @id @default(uuid()) @db.Uuid
+  matchId   String   @db.Uuid
+  senderId  String   @db.Uuid
+  body      String   @db.VarChar(4000)
+  createdAt DateTime @default(now())
+  readAt    DateTime?
+  match     Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  sender    User     @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  reports   Report[]
+
+  @@index([matchId, createdAt])
+}
+
+model Block {
+  id        String   @id @default(uuid()) @db.Uuid
+  blockerId String   @db.Uuid
+  blockedId String   @db.Uuid
+  createdAt DateTime @default(now())
+  blocker   User     @relation("blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+model Report {
+  id             String                @id @default(uuid()) @db.Uuid
+  reporterId     String                @db.Uuid
+  reportedUserId String?               @db.Uuid
+  requestId      String?               @db.Uuid
+  messageId      String?               @db.Uuid
+  reason         String                @db.VarChar(1000)
+  status         ReportStatus          @default(OPEN)
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  reporter       User                  @relation("reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reportedUser   User?                 @relation("reportedUser", fields: [reportedUserId], references: [id], onDelete: SetNull)
+  request        RelationshipRequest?  @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  message        Message?              @relation(fields: [messageId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+}
